@@ -17,3 +17,46 @@ function merge(a,b){const m=new Map();for(const r of [...a,...b])if(!m.has(r.id)
 let timer;function schedule(){clearTimeout(timer);timer=setTimeout(sync,700)}
 async function sync(){if(busy)return;busy=true;setStatus('loading');try{const remote=await read();if(remote.length){rows=dirty?merge(remote,rows):remote}else{dirty=true}cache();if(dirty){const version=rev,snapshot=rows.map(r=>({...r}));await request(`${base}/_/${room}`,{method:'PUT',headers:{'Content-Type':'text/csv;charset=UTF-8'},body:csvMake([cols,...snapshot.map(r=>cols.map(c=>r[c]))])});const check=await read();if(snapshot.some(r=>!check.some(x=>x.id===r.id&&x.updated===r.updated)))throw Error('verify');rows=merge(check,rows);dirty=rev!==version;cache()}setStatus(dirty?'wait':'sync')}catch(e){setStatus(e.message==='unsafe'?'unsafe':dirty?'wait':'error')}finally{busy=false;render();if(dirty&&status==='wait') {clearTimeout(timer);timer=setTimeout(sync,15000)}}}
 $('#list').onchange=e=>{const r=rows.find(x=>x.id===e.target.dataset.id);if(r)change({...r,done:e.target.checked})};$('#list').onclick=e=>{const id=e.target.closest('[data-edit]')?.dataset.edit;if(id)editor(id)};$('#filters').onclick=e=>{if(e.target.dataset.filter){filter=e.target.dataset.filter;render()}};$('#search').oninput=render;$('#add').onclick=()=>editor();$('#cancel').onclick=()=>$('#editor').close();$('#del').onclick=()=>{if(editing&&confirm(t('confirm'))){change({...editing,deleted:true});$('#editor').close()}};$('#form').onsubmit=e=>{e.preventDefault();const ro=$('#ro').value.trim();if(!ro)return;change({...editing,id:editing?.id||globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),ro,en:$('#en').value.trim()||ro,cat:$('#cat').value,note:$('#note').value.trim(),done:editing?.done||false,deleted:false});$('#editor').close()};$('#lang').onclick=()=>{lang=1-lang;localStorage.setItem(key+'lang',lang?'en':'ro');render()};function theme(light){document.documentElement.classList.toggle('light',light);$('#theme').textContent=light?'☾':'☀';localStorage.setItem(key+'theme',light?'light':'dark')}$('#theme').onclick=()=>theme(!document.documentElement.classList.contains('light'));theme(localStorage.getItem(key+'theme')==='light');$('#sync').onclick=sync;render();sync();setInterval(()=>{if(!document.hidden)sync()},15000);window.addEventListener('online',sync);
+
+/* ---------- Ninsoare, counter Revelion, popup Crăciun ---------- */
+function countdown(){
+  const names=[[['zi','zile'],['oră','ore'],['minut','minute'],['secundă','secunde']],[['day','days'],['hour','hours'],['minute','minutes'],['second','seconds']]][lang];
+  const left=Math.max(0,Math.ceil((new Date(2027,0,1)-Date.now())/1000)), box=$('#countdown');
+  if(!left){box.classList.add('over');box.textContent=lang?'🎆 Happy New Year 2027!':'🎆 La mulți ani 2027!';return}
+  const v=[Math.floor(left/86400),Math.floor(left/3600)%24,Math.floor(left/60)%60,left%60];
+  box.innerHTML=v.map((n,i)=>`<div><b>${i?String(n).padStart(2,'0'):n}</b><span>${names[i][n===1?0:1]}</span></div>`).join('');
+}
+countdown();setInterval(countdown,1000);$('#lang').addEventListener('click',countdown);
+
+/* Apare o singură dată pe dispozitiv, 2 secunde. */
+if(!localStorage.getItem(key+'xmas')){
+  localStorage.setItem(key+'xmas','1');
+  const pop=document.createElement('div');pop.id='xmas';pop.setAttribute('role','status');
+  pop.innerHTML=`<div><span aria-hidden="true">🎄</span><strong>${lang?'Merry Christmas!':'Crăciun Fericit!'}</strong></div>`;
+  document.body.append(pop);setTimeout(()=>pop.remove(),2000);
+}
+
+(function snow(){
+  const cv=$('#snow'),cx=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion: reduce)');
+  let w=0,h=0,flakes=[],last=0,raf=0;
+  const flake=()=>{const z=Math.random();return{x:Math.random()*w,y:Math.random()*h,z,r:.8+z*2.4,v:16+z*42,a:.3+z*.6,p:Math.random()*6.28,s:.4+Math.random()*.8}};
+  function size(){
+    const d=Math.min(devicePixelRatio||1,2),ow=w;w=innerWidth;h=innerHeight;cv.width=w*d;cv.height=h*d;cx.setTransform(d,0,0,d,0,0);
+    const n=Math.min(200,Math.max(70,Math.round(w*h/5500)));
+    if(ow!==w)flakes=[];while(flakes.length<n)flakes.push(flake());flakes.length=n;
+    if(still.matches)draw(0);
+  }
+  function draw(dt){
+    cx.clearRect(0,0,w,h);cx.fillStyle=document.documentElement.classList.contains('light')?'#8fa9c4':'#fff';
+    for(const f of flakes){
+      f.p+=f.s*dt;f.y+=f.v*dt;f.x+=(Math.sin(f.p)*14+5)*f.z*dt;
+      if(f.y>h+5){f.y=-5;f.x=Math.random()*w}if(f.x>w+5)f.x=-5;else if(f.x<-5)f.x=w+5;
+      cx.globalAlpha=f.a;cx.beginPath();cx.arc(f.x,f.y,f.r,0,6.29);cx.fill();
+    }
+  }
+  function loop(now){draw(Math.min(.05,(now-last)/1000));last=now;raf=requestAnimationFrame(loop)}
+  function run(){cancelAnimationFrame(raf);if(still.matches){draw(0);return}if(!document.hidden){last=performance.now();raf=requestAnimationFrame(loop)}}
+  addEventListener('resize',size);document.addEventListener('visibilitychange',run);still.addEventListener?.('change',run);
+  $('#theme').addEventListener('click',()=>{if(still.matches)draw(0)});
+  size();run();
+})();
